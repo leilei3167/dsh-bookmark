@@ -390,6 +390,7 @@ export class ConversationNavigator {
   private updatePlacement(): void {
     if (this.root === undefined) return
     const host = document.querySelector<HTMLElement>('[data-conversation-scroll]')
+    const flow = document.querySelector<HTMLElement>('[data-chat-flow]') ?? undefined
     if (host === null) {
       this.root.style.removeProperty('--dsh-bookmark-left')
       this.root.style.removeProperty('--dsh-bookmark-top')
@@ -397,13 +398,20 @@ export class ConversationNavigator {
       this.hostResizeObserver = undefined
       return
     }
-    const rect = host.getBoundingClientRect()
-    this.root.style.setProperty('--dsh-bookmark-left', `${Math.max(8, rect.left + 12)}px`)
-    this.root.style.top = `${rect.top + rect.height / 2}px`
-    this.root.style.maxHeight = `${Math.max(160, Math.min(rect.height * .76, 720))}px`
+    const hostRect = host.getBoundingClientRect()
+    const flowRect = flow?.getBoundingClientRect()
+    // Codex places the rail in the content gutter: the tooltip begins exactly
+    // at the chat column's left edge, while the bars sit one rail-width left.
+    const railLeft = flowRect !== undefined && flowRect.width > 0
+      ? flowRect.left - 42
+      : hostRect.left + 12
+    this.root.style.setProperty('--dsh-bookmark-left', `${Math.max(8, railLeft)}px`)
+    this.root.style.top = `${hostRect.top + hostRect.height / 2}px`
+    this.root.style.maxHeight = `${Math.max(160, Math.min(hostRect.height * .76, 720))}px`
     if (typeof ResizeObserver !== 'undefined' && this.hostResizeObserver === undefined) {
       this.hostResizeObserver = new ResizeObserver(() => this.updatePlacement())
       this.hostResizeObserver.observe(host)
+      if (flow !== undefined) this.hostResizeObserver.observe(flow)
     }
   }
 
