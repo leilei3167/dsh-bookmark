@@ -13,7 +13,7 @@ dsh plugin --profile web add dsh-bookmark
 也可以从 GitHub 安装（仓库发布后）：
 
 ```bash
-dsh plugin --profile web add github:<你的 GitHub 用户名>/dsh-bookmark
+dsh plugin --profile web add github:leilei3167/dsh-bookmark
 ```
 
 安装后重启 Web profile：
