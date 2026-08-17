@@ -16,6 +16,7 @@ export declare class ConversationNavigator {
     private rail;
     private entries;
     private observer;
+    private hostResizeObserver;
     private intersectionObserver;
     private refreshTimer;
     private disposed;
@@ -32,6 +33,8 @@ export declare class ConversationNavigator {
     private readHidden;
     private toggleHidden;
     private scheduleRefresh;
+    /** Keep the rail inside the conversation column, never over the workspace/sidebar. */
+    private updatePlacement;
     private refresh;
     private snapshotEntries;
     private findAnchor;

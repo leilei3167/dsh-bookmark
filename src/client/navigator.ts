@@ -33,7 +33,7 @@ const STYLE = `
   --dsh-bookmark-panel: rgba(255, 255, 255, .92);
   position: fixed;
   z-index: 2147482000;
-  left: 12px;
+  left: var(--dsh-bookmark-left, 12px);
   top: 50%;
   transform: translateY(-50%);
   width: 76px;
@@ -267,6 +267,7 @@ export class ConversationNavigator {
   private rail: HTMLDivElement | undefined
   private entries: RenderedEntry[] = []
   private observer: MutationObserver | undefined
+  private hostResizeObserver: ResizeObserver | undefined
   private intersectionObserver: IntersectionObserver | undefined
   private refreshTimer: number | undefined
   private disposed = false
@@ -300,6 +301,7 @@ export class ConversationNavigator {
     document.body.appendChild(root)
     this.root = root
     this.rail = rail
+    this.updatePlacement()
     this.refresh()
     this.bindCurrentSession()
     this.observer = new MutationObserver(() => this.scheduleRefresh())
@@ -311,6 +313,7 @@ export class ConversationNavigator {
   dispose(): void {
     this.disposed = true
     this.observer?.disconnect()
+    this.hostResizeObserver?.disconnect()
     this.intersectionObserver?.disconnect()
     if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer)
     window.removeEventListener('scroll', this.onScroll)
@@ -383,8 +386,30 @@ export class ConversationNavigator {
     }, 80)
   }
 
+  /** Keep the rail inside the conversation column, never over the workspace/sidebar. */
+  private updatePlacement(): void {
+    if (this.root === undefined) return
+    const host = document.querySelector<HTMLElement>('[data-conversation-scroll]')
+    if (host === null) {
+      this.root.style.removeProperty('--dsh-bookmark-left')
+      this.root.style.removeProperty('--dsh-bookmark-top')
+      this.hostResizeObserver?.disconnect()
+      this.hostResizeObserver = undefined
+      return
+    }
+    const rect = host.getBoundingClientRect()
+    this.root.style.setProperty('--dsh-bookmark-left', `${Math.max(8, rect.left + 12)}px`)
+    this.root.style.top = `${rect.top + rect.height / 2}px`
+    this.root.style.maxHeight = `${Math.max(160, Math.min(rect.height * .76, 720))}px`
+    if (typeof ResizeObserver !== 'undefined' && this.hostResizeObserver === undefined) {
+      this.hostResizeObserver = new ResizeObserver(() => this.updatePlacement())
+      this.hostResizeObserver.observe(host)
+    }
+  }
+
   private refresh(): void {
     if (this.rail === undefined || this.disposed) return
+    this.updatePlacement()
     const entries = this.snapshotEntries() ?? collectConversationEntries()
     if (entries.length === this.entries.length && entries.every((entry, index) => entry.key === this.entries[index]?.key && entry.element === this.entries[index]?.element && entry.preview === this.entries[index]?.preview)) {
       this.updateActive()
@@ -484,5 +509,8 @@ export class ConversationNavigator {
   }
 
   private onScroll = (): void => this.updateActive()
-  private onResize = (): void => this.scheduleRefresh()
+  private onResize = (): void => {
+    this.updatePlacement()
+    this.scheduleRefresh()
+  }
 }
