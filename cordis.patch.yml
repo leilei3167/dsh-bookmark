@@ -1,0 +1,4 @@
+# Registers the host and browser halves of dsh-bookmark in the Web profile.
+- insert:
+    - id: bookmark
+      name: 'dsh-bookmark'
