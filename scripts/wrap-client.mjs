@@ -6,9 +6,12 @@ const source = await readFile(path, 'utf8')
 // The DSH Web runner evaluates client halves through its ModuleLoader rather
 // than as a browser <script>. tsdown gives us a self-contained ESM bundle;
 // convert only the final export into the loader envelope expected by DSH.
-const marker = /\nexport \{ apply \};?\s*(?:\/\/#[^\n]*)?\s*$/
-if (!marker.test(source)) throw new Error('dsh-bookmark client bundle has no expected apply export')
+const marker = /\nexport \{([^}]+)\};?\s*(?:\/\/#[^\n]*)?\s*$/
+const match = source.match(marker)
+if (match === null) throw new Error('dsh-bookmark client bundle has no expected export list')
+const names = match[1].split(',').map((name) => name.trim()).filter(Boolean)
 const body = source.replace(marker, '\n')
+const assignments = names.map((name) => `    exports.${name} = ${name};`).join('\n')
 const wrapped = `window.__ModuleLoader__.load({
   id: "dsh-bookmark",
   factory: (require) => {
@@ -16,7 +19,7 @@ const wrapped = `window.__ModuleLoader__.load({
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 ${body.split('\n').map((line) => `    ${line}`).join('\n')}
-    exports.apply = apply;
+${assignments}
     return module.exports;
   }
 });
