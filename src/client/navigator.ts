@@ -1,5 +1,9 @@
+import type { ClientContext, ConversationSnapshot, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
+
 export interface ConversationEntry {
-  element: HTMLElement
+  /** Stable DSH chat key when the row comes from the conversation snapshot. */
+  key?: string
+  element?: HTMLElement
   preview: string
   role: 'user' | 'assistant' | 'tool' | 'unknown'
 }
@@ -14,6 +18,7 @@ const MAX_PREVIEW_LENGTH = 160
 
 /** Selectors ordered from the most explicit DSH contract to safe fallbacks. */
 const MESSAGE_SELECTORS = [
+  '[data-chat-anchor-key]',
   '[data-message-id]',
   '[data-role="message"]',
   '[data-testid*="message" i]',
@@ -179,6 +184,37 @@ export function inferRole(element: HTMLElement): ConversationEntry['role'] {
   return 'unknown'
 }
 
+function roleFromKind(kind: string): ConversationEntry['role'] {
+  if (/user|steering/i.test(kind)) return 'user'
+  if (/assistant/i.test(kind)) return 'assistant'
+  if (/tool|command/i.test(kind)) return 'tool'
+  return 'unknown'
+}
+
+function stringsFromUnknown(value: unknown, output: string[] = [], depth = 0): string[] {
+  if (depth > 4 || output.length >= 8 || value === null || value === undefined) return output
+  if (typeof value === 'string') {
+    const text = cleanText(value)
+    if (text.length > 1 && !/^data:|^[a-f0-9-]{20,}$/i.test(text)) output.push(text)
+    return output
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) stringsFromUnknown(item, output, depth + 1)
+    return output
+  }
+  if (typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (/^(id|key|seq|time|turn|step|target|kind|type|role)$/i.test(key)) continue
+      stringsFromUnknown(item, output, depth + 1)
+    }
+  }
+  return output
+}
+
+function previewFromSnapshotNode(node: { data?: unknown; kind?: string }): string {
+  return truncatePreview(stringsFromUnknown(node.data)[0] ?? node.kind ?? '消息')
+}
+
 function isVisible(element: HTMLElement): boolean {
   const style = window.getComputedStyle(element)
   const rect = element.getBoundingClientRect()
@@ -207,6 +243,7 @@ export function collectConversationEntries(root: ParentNode = document): Convers
       return cleanText(node.innerText || node.textContent || '') !== ''
     })
     .map((element) => ({
+      key: element.dataset.chatAnchorKey,
       element,
       preview: truncatePreview(element.innerText || element.textContent || ''),
       role: inferRole(element),
@@ -225,6 +262,7 @@ function widthForPreview(preview: string): number {
 }
 
 export class ConversationNavigator {
+  private readonly ctx: ClientContext
   private root: HTMLDivElement | undefined
   private rail: HTMLDivElement | undefined
   private entries: RenderedEntry[] = []
@@ -233,6 +271,14 @@ export class ConversationNavigator {
   private refreshTimer: number | undefined
   private disposed = false
   private hidden = false
+  private snapshot: ConversationSnapshot | undefined
+  private sessionUnsubscribe: (() => void) | undefined
+  private listUnsubscribe: (() => void) | undefined
+  private currentSessionId: SessionId | undefined
+
+  constructor(ctx: ClientContext) {
+    this.ctx = ctx
+  }
 
   mount(): void {
     if (this.root !== undefined || typeof document === 'undefined') return
@@ -255,6 +301,7 @@ export class ConversationNavigator {
     this.root = root
     this.rail = rail
     this.refresh()
+    this.bindCurrentSession()
     this.observer = new MutationObserver(() => this.scheduleRefresh())
     this.observer.observe(document.body, { childList: true, subtree: true, characterData: true })
     window.addEventListener('scroll', this.onScroll, { passive: true })
@@ -271,6 +318,41 @@ export class ConversationNavigator {
     this.root?.remove()
     this.root = undefined
     this.rail = undefined
+    this.sessionUnsubscribe?.()
+    this.sessionUnsubscribe = undefined
+    this.listUnsubscribe?.()
+    this.listUnsubscribe = undefined
+  }
+
+  private bindCurrentSession(): void {
+    const sessions = this.ctx.sessions
+    if (sessions === undefined) return
+    const sync = (): void => {
+      const current = sessions.list.getSnapshot().current
+      if (current === this.currentSessionId && this.sessionUnsubscribe !== undefined) return
+      this.sessionUnsubscribe?.()
+      this.sessionUnsubscribe = undefined
+      this.currentSessionId = current
+      this.snapshot = undefined
+      if (current === undefined) {
+        this.refresh()
+        return
+      }
+      const binding = sessions.binding(current)
+      const session = binding?.session
+      if (session === undefined) {
+        this.refresh()
+        return
+      }
+      const update = (): void => {
+        this.snapshot = session.getSnapshot()
+        this.refresh()
+      }
+      this.sessionUnsubscribe = session.subscribe(update)
+      update()
+    }
+    this.listUnsubscribe = sessions.list.subscribe(sync)
+    sync()
   }
 
   private injectStyles(): void {
@@ -303,8 +385,8 @@ export class ConversationNavigator {
 
   private refresh(): void {
     if (this.rail === undefined || this.disposed) return
-    const entries = collectConversationEntries()
-    if (entries.length === this.entries.length && entries.every((entry, index) => entry.element === this.entries[index]?.element && entry.preview === this.entries[index]?.preview)) {
+    const entries = this.snapshotEntries() ?? collectConversationEntries()
+    if (entries.length === this.entries.length && entries.every((entry, index) => entry.key === this.entries[index]?.key && entry.element === this.entries[index]?.element && entry.preview === this.entries[index]?.preview)) {
       this.updateActive()
       return
     }
@@ -334,15 +416,44 @@ export class ConversationNavigator {
       this.rail?.appendChild(button)
       return { ...entry, button }
     })
-    this.intersectionObserver = new IntersectionObserver(() => this.updateActive(), { threshold: [0, .2, .6, 1] })
-    for (const entry of this.entries) this.intersectionObserver.observe(entry.element)
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.intersectionObserver = new IntersectionObserver(() => this.updateActive(), { threshold: [0, .2, .6, 1] })
+      for (const entry of this.entries) if (entry.element !== undefined) this.intersectionObserver.observe(entry.element)
+    }
     this.updateActive()
+  }
+
+  private snapshotEntries(): ConversationEntry[] | undefined {
+    const snapshot = this.snapshot
+    if (snapshot === undefined || snapshot.chat.order.length === 0) return undefined
+    return snapshot.chat.order.map((key) => {
+      const node = snapshot.chat.nodes.get(key)
+      const element = this.findAnchor(key)
+      return {
+        key,
+        element,
+        preview: node === undefined ? '消息' : previewFromSnapshotNode(node),
+        role: node === undefined ? 'unknown' : roleFromKind(node.kind),
+      }
+    })
+  }
+
+  private findAnchor(key: string): HTMLElement | undefined {
+    const rows = document.querySelectorAll<HTMLElement>('[data-chat-anchor-key]')
+    for (const row of rows) if (row.dataset.chatAnchorKey === key) return row
+    return undefined
   }
 
   private scrollTo(index: number): void {
     const entry = this.entries[index]
     if (entry === undefined) return
-    entry.element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const element = entry.element ?? (entry.key === undefined ? undefined : this.findAnchor(entry.key))
+    if (element !== undefined) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } else if (this.snapshot?.hasMore && this.currentSessionId !== undefined) {
+      const session = this.ctx.sessions?.binding(this.currentSessionId)?.session
+      if (session !== undefined) void session.loadOlder().then(() => this.scheduleRefresh()).catch(() => { /* the host exposes the error in its session snapshot */ })
+    }
     this.setActive(index)
   }
 
@@ -364,6 +475,7 @@ export class ConversationNavigator {
     let bestIndex = 0
     let bestDistance = Number.POSITIVE_INFINITY
     this.entries.forEach((entry, index) => {
+      if (entry.element === undefined) return
       const rect = entry.element.getBoundingClientRect()
       const distance = Math.abs((rect.top + Math.min(rect.height, window.innerHeight) * .15) - anchor)
       if (distance < bestDistance) { bestDistance = distance; bestIndex = index }

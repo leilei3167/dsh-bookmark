@@ -1,5 +1,8 @@
+import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
 export interface ConversationEntry {
-    element: HTMLElement;
+    /** Stable DSH chat key when the row comes from the conversation snapshot. */
+    key?: string;
+    element?: HTMLElement;
     preview: string;
     role: 'user' | 'assistant' | 'tool' | 'unknown';
 }
@@ -8,6 +11,7 @@ export declare function inferRole(element: HTMLElement): ConversationEntry['role
 /** Extract message cards without relying on volatile framework class names. */
 export declare function collectConversationEntries(root?: ParentNode): ConversationEntry[];
 export declare class ConversationNavigator {
+    private readonly ctx;
     private root;
     private rail;
     private entries;
@@ -16,13 +20,21 @@ export declare class ConversationNavigator {
     private refreshTimer;
     private disposed;
     private hidden;
+    private snapshot;
+    private sessionUnsubscribe;
+    private listUnsubscribe;
+    private currentSessionId;
+    constructor(ctx: ClientContext);
     mount(): void;
     dispose(): void;
+    private bindCurrentSession;
     private injectStyles;
     private readHidden;
     private toggleHidden;
     private scheduleRefresh;
     private refresh;
+    private snapshotEntries;
+    private findAnchor;
     private scrollTo;
     private onKeyDown;
     private setActive;
