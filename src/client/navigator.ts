@@ -82,6 +82,18 @@ const STYLE = `
 [data-dsh-bookmark="item"]:focus-visible [data-dsh-bookmark="bar"] {
   width: var(--dsh-bookmark-expanded-width, 48px);
 }
+[data-dsh-bookmark="item"][data-hover-distance="1"] [data-dsh-bookmark="bar"] {
+  width: 26px;
+}
+[data-dsh-bookmark="item"][data-hover-distance="2"] [data-dsh-bookmark="bar"] {
+  width: 20px;
+}
+[data-dsh-bookmark="item"][data-hover-distance="3"] [data-dsh-bookmark="bar"] {
+  width: 16px;
+}
+[data-dsh-bookmark="item"][data-hover-distance="0"] [data-dsh-bookmark="bar"] {
+  width: var(--dsh-bookmark-expanded-width, 48px);
+}
 [data-dsh-bookmark="tooltip"] {
   position: absolute;
   left: 34px;
@@ -289,6 +301,7 @@ export class ConversationNavigator {
     root.setAttribute('aria-label', '对话定位导航')
     const rail = document.createElement('div')
     rail.setAttribute(ROOT_ATTRIBUTE, 'rail')
+    rail.addEventListener('mouseleave', () => this.clearHoverCascade())
     root.append(rail)
     document.body.appendChild(root)
     this.root = root
@@ -419,8 +432,15 @@ export class ConversationNavigator {
       text.textContent = entry.responsePreview ?? '点击跳转到这条消息'
       tooltip.append(title, text)
       button.append(bar, tooltip)
-      button.addEventListener('mouseenter', () => this.keepTooltipInViewport(tooltip))
-      button.addEventListener('focus', () => this.keepTooltipInViewport(tooltip))
+      button.addEventListener('mouseenter', () => {
+        this.applyHoverCascade(index)
+        this.keepTooltipInViewport(tooltip)
+      })
+      button.addEventListener('focus', () => {
+        this.applyHoverCascade(index)
+        this.keepTooltipInViewport(tooltip)
+      })
+      button.addEventListener('blur', () => this.clearHoverCascade())
       button.addEventListener('click', () => this.scrollTo(index))
       button.addEventListener('keydown', (event) => this.onKeyDown(event, index))
       this.rail?.appendChild(button)
@@ -444,6 +464,18 @@ export class ConversationNavigator {
       else if (rect.bottom > window.innerHeight - margin) shift = window.innerHeight - margin - rect.bottom
       tooltip.style.setProperty('--dsh-bookmark-tooltip-y', `${Math.round(shift)}px`)
     })
+  }
+
+  private applyHoverCascade(index: number): void {
+    this.entries.forEach((entry, entryIndex) => {
+      const distance = Math.abs(entryIndex - index)
+      if (distance <= 3) entry.button.dataset.hoverDistance = String(distance)
+      else delete entry.button.dataset.hoverDistance
+    })
+  }
+
+  private clearHoverCascade(): void {
+    this.entries.forEach((entry) => delete entry.button.dataset.hoverDistance)
   }
 
   private snapshotEntries(): ConversationEntry[] | undefined {

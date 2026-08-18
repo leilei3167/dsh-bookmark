@@ -35,6 +35,8 @@ export declare class ConversationNavigator {
     private updatePlacement;
     private refresh;
     private keepTooltipInViewport;
+    private applyHoverCascade;
+    private clearHoverCascade;
     private snapshotEntries;
     private findAnchor;
     private scrollTo;
