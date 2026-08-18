@@ -1,60 +1,83 @@
 # dsh-bookmark
 
-在 DeepSeek Harness Web UI 中提供类似 Codex 桌面端的长对话定位导航：左侧固定缩略轨道会按消息生成短横线，当前视口消息自动高亮，悬停可预览内容，点击即可平滑跳转。
+English | [简体中文](README.zh-CN.md)
 
-## 安装
+A Codex-style conversation navigator for the DeepSeek Harness Web UI. It places a compact rail in the gutter beside the conversation, with one marker for each user message. Hover to preview the turn, or click a marker to jump directly to that message.
 
-推荐直接从 npm 安装：
+## Features
 
-```bash
-dsh plugin --profile web add dsh-bookmark
-```
+- One marker for every user or steering message.
+- Compact 12 px markers that expand with a Codex-style three-level hover cascade.
+- The message nearest the current viewport is highlighted in black.
+- Hover cards show the user-message title and a preview of the following assistant response.
+- Click or use the keyboard to scroll directly to a turn.
+- Automatically follows the selected session, including previously saved conversations.
+- Loads older history through the native DSH session API when necessary.
+- Repositions itself when the sidebar or conversation layout changes.
 
-也可以从 GitHub 安装（仓库发布后）：
+## Installation
+
+Install directly from GitHub:
 
 ```bash
 dsh plugin --profile web add github:leilei3167/dsh-bookmark
 ```
 
-安装后重启 Web profile：
+Restart the Web profile after installation:
 
 ```bash
 dsh web
 ```
 
-插件通过 `dsh` 的 Web client injector 挂载，不读取 API key，也不向外部服务发送对话内容。对话预览只从当前页面已经渲染的 DOM 读取，并保存在内存中；“隐藏导航”偏好才会写入浏览器 localStorage。
-
-## 交互
-
-- 点击左侧横线：滚动到对应消息并居中显示。
-- 悬停或聚焦横线：显示消息角色和文本预览。
-- 当前可视位置：黑色横线表示当前消息。
-- 键盘：聚焦导航后使用 `↑` / `↓` 移动并跳转，`Enter` 或 `Space` 使用原生按钮行为。
-- 点击 `‹`：隐藏导航；点击 `›`：恢复导航。
-
-## 开发
+To update an existing installation:
 
 ```bash
-npm install
-npm run typecheck
-npm test
-npm run build
+dsh plugin --profile web update dsh-bookmark
 ```
 
-仓库地址已配置为 `https://github.com/leilei3167/dsh-bookmark`；发布后请给仓库添加 `deepseek-harness`、`dsh`、`dsh-plugin` 主题，便于 DSH 插件发现工具检索。
+Then fully stop and restart `dsh web` so the browser receives the new client bundle.
 
-## 发布清单
+## Usage
 
-1. 确认 `repository`、`bugs`、`homepage` 指向真实 GitHub 地址。
-2. 发布 GitHub 仓库，并添加 `deepseek-harness`、`dsh`、`dsh-plugin` topics。
-3. 发布 npm 包：`npm publish --access public`（包名为 `dsh-bookmark`）。
-4. 用干净环境验证：`dsh plugin --profile web add dsh-bookmark`，重启 `dsh web` 后确认左侧导航出现。
+- **Hover a marker:** expand it and its nearby markers, then show the user prompt and assistant-response preview.
+- **Click a marker:** smoothly scroll the matching user message into view.
+- **Keyboard navigation:** focus a marker and use `ArrowUp` or `ArrowDown`; `Enter` and `Space` use the native button action.
+- **Current position:** the marker nearest the viewport anchor is shown in black.
 
-GitHub 发布后也可以直接使用 `dsh plugin --profile web add github:<owner>/dsh-bookmark`；npm 发布则提供更短的 `dsh plugin --profile web add dsh-bookmark` 安装路径。
+## Privacy
 
-## 兼容策略
+The plugin runs entirely inside the DSH Web client. It does not read API keys and does not send conversation content to external services. Conversation data is read from the active DSH session snapshot and the already-rendered chat nodes, and is kept in browser memory only.
 
-插件优先使用 `data-message-id`、`data-role="message"` 等稳定属性；找不到时才回退到带 message/turn 标记的测试属性和 `article`。它不会覆盖宿主页面样式，也不会依赖 DeepSeek Web UI 的哈希 class 名。
+## Development
+
+Requirements: Node.js 22 or newer and pnpm.
+
+```bash
+pnpm install
+pnpm run typecheck
+pnpm test
+pnpm run build
+```
+
+Install a local checkout for testing:
+
+```bash
+dsh plugin --profile web add link:/absolute/path/to/dsh-bookmark
+```
+
+## Implementation notes
+
+The navigator reads the current conversation from DSH's `sessions` client service and uses stable `[data-chat-anchor-key]` / `[data-chat-flow-kind]` attributes to link each marker to its rendered message. DOM selectors are retained only as a compatibility fallback; hashed host class names are never used.
+
+The generated `lib/client.js` is wrapped in the DSH `window.__ModuleLoader__` format during `pnpm run build`.
+
+## Discovery and releases
+
+The repository uses the `deepseek-harness`, `dsh`, and `dsh-plugin` GitHub topics so DSH plugin discovery tools can find it. Before publishing an npm release, verify a clean install and then run:
+
+```bash
+npm publish --access public
+```
 
 ## License
 
