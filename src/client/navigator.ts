@@ -14,7 +14,6 @@ interface RenderedEntry extends ConversationEntry {
 }
 
 const ROOT_ATTRIBUTE = 'data-dsh-bookmark'
-const STORAGE_KEY = 'dsh-bookmark.hidden'
 const MAX_PREVIEW_LENGTH = 160
 
 /** Selectors ordered from the most explicit DSH contract to safe fallbacks. */
@@ -37,9 +36,9 @@ const STYLE = `
   left: var(--dsh-bookmark-left, 12px);
   top: 50%;
   transform: translateY(-50%);
-  width: 76px;
+  width: 44px;
   max-height: min(76vh, 720px);
-  padding: 12px 10px;
+  padding: 8px 6px;
   color: var(--dsh-bookmark-ink);
   font: 12px/1.35 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   user-select: none;
@@ -49,17 +48,17 @@ const STYLE = `
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   max-height: min(70vh, 660px);
-  overflow: hidden;
-  padding: 4px 0;
+  overflow: visible;
+  padding: 2px 0;
 }
 [data-dsh-bookmark="item"] {
   position: relative;
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 10px;
+  min-height: 7px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -68,30 +67,31 @@ const STYLE = `
 }
 [data-dsh-bookmark="bar"] {
   display: block;
-  width: var(--dsh-bookmark-width, 32px);
-  height: 4px;
-  min-width: 8px;
+  width: 12px;
+  height: 3px;
+  min-width: 12px;
   border-radius: 999px;
   background: var(--dsh-bookmark-muted);
   transition: width .16s ease, height .16s ease, background-color .16s ease, transform .16s ease;
 }
 [data-dsh-bookmark="item"]:hover [data-dsh-bookmark="bar"],
 [data-dsh-bookmark="item"][aria-current="true"] [data-dsh-bookmark="bar"] {
-  height: 5px;
   background: var(--dsh-bookmark-ink);
 }
-[data-dsh-bookmark="item"][aria-current="true"] [data-dsh-bookmark="bar"] {
-  transform: translateX(2px);
+[data-dsh-bookmark="item"]:hover [data-dsh-bookmark="bar"],
+[data-dsh-bookmark="item"]:focus-visible [data-dsh-bookmark="bar"] {
+  width: var(--dsh-bookmark-expanded-width, 48px);
 }
 [data-dsh-bookmark="tooltip"] {
   position: absolute;
-  left: 42px;
+  left: 34px;
   top: 50%;
   z-index: 2;
-  width: min(360px, calc(100vw - 92px));
-  max-height: 120px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - var(--dsh-bookmark-left, 12px) - 46px));
+  max-height: 210px;
   overflow: hidden;
-  padding: 14px 16px;
+  padding: 14px 16px 16px;
   border: 1px solid rgba(0, 0, 0, .14);
   border-radius: 18px;
   background: var(--dsh-bookmark-panel);
@@ -99,72 +99,45 @@ const STYLE = `
   color: #242424;
   white-space: normal;
   opacity: 0;
-  transform: translateY(-50%) translateX(-5px);
+  transform: translateY(calc(-50% + var(--dsh-bookmark-tooltip-y, 0px))) translateX(-5px);
   pointer-events: none;
   transition: opacity .14s ease, transform .14s ease;
 }
 [data-dsh-bookmark="item"]:hover [data-dsh-bookmark="tooltip"],
 [data-dsh-bookmark="item"]:focus-visible [data-dsh-bookmark="tooltip"] {
   opacity: 1;
-  transform: translateY(-50%) translateX(0);
+  transform: translateY(calc(-50% + var(--dsh-bookmark-tooltip-y, 0px))) translateX(0);
 }
 [data-dsh-bookmark="tooltip-title"] {
   display: block;
-  margin-bottom: 7px;
+  overflow: hidden;
+  margin-bottom: 6px;
   color: #242424;
-  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
   font-weight: 650;
-  line-height: 1.35;
-}
-[data-dsh-bookmark="tooltip-title"]::before {
-  content: '›';
-  margin-right: 6px;
-  font-size: 20px;
-  line-height: 0;
+  line-height: 1.4;
 }
 [data-dsh-bookmark="tooltip-text"] {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   color: #8b8b8b;
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 1.35;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
 }
-[data-dsh-bookmark="toggle"] {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  width: 22px;
-  height: 22px;
-  margin-top: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--dsh-bookmark-panel);
-  color: #777;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .1);
-  pointer-events: auto;
-  cursor: pointer;
-}
-[data-dsh-bookmark="toggle"]:hover,
-[data-dsh-bookmark="toggle"]:focus-visible { color: var(--dsh-bookmark-ink); }
 [data-dsh-bookmark="empty"] {
   width: 24px;
   color: #999;
   font-size: 11px;
   line-height: 1.25;
 }
-[data-dsh-bookmark="root"][data-hidden="true"] {
-  width: 24px;
-  padding: 0;
-}
-[data-dsh-bookmark="root"][data-hidden="true"] [data-dsh-bookmark="rail"] { display: none; }
 @media (max-width: 720px) {
   [data-dsh-bookmark="root"] { left: 4px; width: 42px; padding: 8px 4px; }
   [data-dsh-bookmark="tooltip"] { left: 30px; width: min(300px, calc(100vw - 44px)); }
-  [data-dsh-bookmark="toggle"] { left: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-dsh-bookmark="bar"], [data-dsh-bookmark="tooltip"] { transition: none; }
@@ -286,7 +259,7 @@ function roleLabel(role: ConversationEntry['role']): string {
 }
 
 function widthForPreview(preview: string): number {
-  return Math.max(12, Math.min(58, Math.round(12 + Math.sqrt(preview.length) * 4.2)))
+  return Math.max(42, Math.min(52, Math.round(38 + Math.sqrt(preview.length) * 2)))
 }
 
 export class ConversationNavigator {
@@ -299,7 +272,6 @@ export class ConversationNavigator {
   private intersectionObserver: IntersectionObserver | undefined
   private refreshTimer: number | undefined
   private disposed = false
-  private hidden = false
   private snapshot: ConversationSnapshot | undefined
   private sessionUnsubscribe: (() => void) | undefined
   private listUnsubscribe: (() => void) | undefined
@@ -311,21 +283,13 @@ export class ConversationNavigator {
 
   mount(): void {
     if (this.root !== undefined || typeof document === 'undefined') return
-    this.hidden = this.readHidden()
     this.injectStyles()
     const root = document.createElement('div')
     root.setAttribute(ROOT_ATTRIBUTE, 'root')
-    root.dataset.hidden = String(this.hidden)
     root.setAttribute('aria-label', '对话定位导航')
     const rail = document.createElement('div')
     rail.setAttribute(ROOT_ATTRIBUTE, 'rail')
-    const toggle = document.createElement('button')
-    toggle.type = 'button'
-    toggle.setAttribute(ROOT_ATTRIBUTE, 'toggle')
-    toggle.setAttribute('aria-label', this.hidden ? '显示对话定位导航' : '隐藏对话定位导航')
-    toggle.textContent = this.hidden ? '›' : '‹'
-    toggle.addEventListener('click', () => this.toggleHidden(toggle))
-    root.append(rail, toggle)
+    root.append(rail)
     document.body.appendChild(root)
     this.root = root
     this.rail = rail
@@ -394,18 +358,6 @@ export class ConversationNavigator {
     document.head.appendChild(style)
   }
 
-  private readHidden(): boolean {
-    try { return window.localStorage.getItem(STORAGE_KEY) === '1' } catch { return false }
-  }
-
-  private toggleHidden(toggle: HTMLButtonElement): void {
-    this.hidden = !this.hidden
-    if (this.root !== undefined) this.root.dataset.hidden = String(this.hidden)
-    toggle.textContent = this.hidden ? '›' : '‹'
-    toggle.setAttribute('aria-label', this.hidden ? '显示对话定位导航' : '隐藏对话定位导航')
-    try { window.localStorage.setItem(STORAGE_KEY, this.hidden ? '1' : '0') } catch { /* storage can be disabled */ }
-  }
-
   private scheduleRefresh = (): void => {
     if (this.refreshTimer !== undefined || this.disposed) return
     this.refreshTimer = window.setTimeout(() => {
@@ -454,7 +406,7 @@ export class ConversationNavigator {
       button.setAttribute(ROOT_ATTRIBUTE, 'item')
       button.setAttribute('aria-label', `跳转到第 ${index + 1} 条${roleLabel(entry.role)}消息`)
       button.dataset.index = String(index)
-      button.style.setProperty('--dsh-bookmark-width', `${widthForPreview(entry.preview)}px`)
+      button.style.setProperty('--dsh-bookmark-expanded-width', `${widthForPreview(entry.preview)}px`)
       const bar = document.createElement('span')
       bar.setAttribute(ROOT_ATTRIBUTE, 'bar')
       const tooltip = document.createElement('span')
@@ -467,6 +419,8 @@ export class ConversationNavigator {
       text.textContent = entry.responsePreview ?? '点击跳转到这条消息'
       tooltip.append(title, text)
       button.append(bar, tooltip)
+      button.addEventListener('mouseenter', () => this.keepTooltipInViewport(tooltip))
+      button.addEventListener('focus', () => this.keepTooltipInViewport(tooltip))
       button.addEventListener('click', () => this.scrollTo(index))
       button.addEventListener('keydown', (event) => this.onKeyDown(event, index))
       this.rail?.appendChild(button)
@@ -477,6 +431,19 @@ export class ConversationNavigator {
       for (const entry of this.entries) if (entry.element !== undefined) this.intersectionObserver.observe(entry.element)
     }
     this.updateActive()
+  }
+
+  private keepTooltipInViewport(tooltip: HTMLElement): void {
+    tooltip.style.setProperty('--dsh-bookmark-tooltip-y', '0px')
+    window.requestAnimationFrame(() => {
+      if (!tooltip.isConnected) return
+      const rect = tooltip.getBoundingClientRect()
+      const margin = 12
+      let shift = 0
+      if (rect.top < margin) shift = margin - rect.top
+      else if (rect.bottom > window.innerHeight - margin) shift = window.innerHeight - margin - rect.bottom
+      tooltip.style.setProperty('--dsh-bookmark-tooltip-y', `${Math.round(shift)}px`)
+    })
   }
 
   private snapshotEntries(): ConversationEntry[] | undefined {

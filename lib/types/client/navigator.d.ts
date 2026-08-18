@@ -21,7 +21,6 @@ export declare class ConversationNavigator {
     private intersectionObserver;
     private refreshTimer;
     private disposed;
-    private hidden;
     private snapshot;
     private sessionUnsubscribe;
     private listUnsubscribe;
@@ -31,12 +30,11 @@ export declare class ConversationNavigator {
     dispose(): void;
     private bindCurrentSession;
     private injectStyles;
-    private readHidden;
-    private toggleHidden;
     private scheduleRefresh;
     /** Keep the rail inside the conversation column, never over the workspace/sidebar. */
     private updatePlacement;
     private refresh;
+    private keepTooltipInViewport;
     private snapshotEntries;
     private findAnchor;
     private scrollTo;
