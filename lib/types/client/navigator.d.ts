@@ -4,6 +4,7 @@ export interface ConversationEntry {
     key?: string;
     element?: HTMLElement;
     preview: string;
+    responsePreview?: string;
     role: 'user' | 'assistant' | 'tool' | 'unknown';
 }
 export declare function truncatePreview(value: string, max?: number): string;

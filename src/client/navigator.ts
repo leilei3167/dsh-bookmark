@@ -5,6 +5,7 @@ export interface ConversationEntry {
   key?: string
   element?: HTMLElement
   preview: string
+  responsePreview?: string
   role: 'user' | 'assistant' | 'tool' | 'unknown'
 }
 
@@ -18,7 +19,7 @@ const MAX_PREVIEW_LENGTH = 160
 
 /** Selectors ordered from the most explicit DSH contract to safe fallbacks. */
 const MESSAGE_SELECTORS = [
-  '[data-chat-anchor-key]',
+  '[data-chat-anchor-key][data-chat-flow-kind="user"], [data-chat-anchor-key][data-chat-flow-kind="steering"]',
   '[data-message-id]',
   '[data-role="message"]',
   '[data-testid*="message" i]',
@@ -109,17 +110,26 @@ const STYLE = `
 }
 [data-dsh-bookmark="tooltip-title"] {
   display: block;
-  margin-bottom: 4px;
-  color: #858585;
-  font-size: 11px;
+  margin-bottom: 7px;
+  color: #242424;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+[data-dsh-bookmark="tooltip-title"]::before {
+  content: '›';
+  margin-right: 6px;
+  font-size: 20px;
+  line-height: 0;
 }
 [data-dsh-bookmark="tooltip-text"] {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
-  font-size: 14px;
-  font-weight: 600;
+  color: #8b8b8b;
+  font-size: 13px;
+  font-weight: 550;
   line-height: 1.35;
 }
 [data-dsh-bookmark="toggle"] {
@@ -172,6 +182,7 @@ export function truncatePreview(value: string, max = MAX_PREVIEW_LENGTH): string
 
 export function inferRole(element: HTMLElement): ConversationEntry['role'] {
   const value = [
+    element.dataset.chatFlowKind,
     element.dataset.role,
     element.getAttribute('data-message-role'),
     element.getAttribute('data-author'),
@@ -181,13 +192,6 @@ export function inferRole(element: HTMLElement): ConversationEntry['role'] {
   if (/user|human|我|用户/.test(value)) return 'user'
   if (/tool|command|terminal|工具/.test(value)) return 'tool'
   if (/assistant|agent|model|ai|助手/.test(value)) return 'assistant'
-  return 'unknown'
-}
-
-function roleFromKind(kind: string): ConversationEntry['role'] {
-  if (/user|steering/i.test(kind)) return 'user'
-  if (/assistant/i.test(kind)) return 'assistant'
-  if (/tool|command/i.test(kind)) return 'tool'
   return 'unknown'
 }
 
@@ -212,7 +216,30 @@ function stringsFromUnknown(value: unknown, output: string[] = [], depth = 0): s
 }
 
 function previewFromSnapshotNode(node: { data?: unknown; kind?: string }): string {
-  return truncatePreview(stringsFromUnknown(node.data)[0] ?? node.kind ?? '消息')
+  const data = node.data
+  if (typeof data === 'object' && data !== null) {
+    const shaped = data as { content?: unknown; blocks?: unknown }
+    const content = stringsFromUnknown(shaped.content)
+    if (content.length > 0) return truncatePreview(content.join(' '))
+    const blocks = stringsFromUnknown(shaped.blocks)
+      .filter((text) => !/^(text|reasoning|image|tool-call|other|running|settled|interrupted)$/i.test(text))
+    if (blocks.length > 0) return truncatePreview(blocks.join(' '))
+  }
+  return truncatePreview(stringsFromUnknown(data)[0] ?? node.kind ?? '消息')
+}
+
+function followingAssistantPreview(element: HTMLElement): string | undefined {
+  let sibling = element.nextElementSibling
+  while (sibling instanceof HTMLElement) {
+    const kind = sibling.dataset.chatFlowKind ?? ''
+    if (kind === 'user' || kind === 'steering') return undefined
+    if (kind === 'assistant-step') {
+      const text = truncatePreview(sibling.innerText || sibling.textContent || '')
+      return text === '' ? undefined : text
+    }
+    sibling = sibling.nextElementSibling
+  }
+  return undefined
 }
 
 function isVisible(element: HTMLElement): boolean {
@@ -246,6 +273,7 @@ export function collectConversationEntries(root: ParentNode = document): Convers
       key: element.dataset.chatAnchorKey,
       element,
       preview: truncatePreview(element.innerText || element.textContent || ''),
+      responsePreview: followingAssistantPreview(element),
       role: inferRole(element),
     }))
 }
@@ -390,7 +418,6 @@ export class ConversationNavigator {
   private updatePlacement(): void {
     if (this.root === undefined) return
     const host = document.querySelector<HTMLElement>('[data-conversation-scroll]')
-    const flow = document.querySelector<HTMLElement>('[data-chat-flow]') ?? undefined
     if (host === null) {
       this.root.style.removeProperty('--dsh-bookmark-left')
       this.root.style.removeProperty('--dsh-bookmark-top')
@@ -399,19 +426,15 @@ export class ConversationNavigator {
       return
     }
     const hostRect = host.getBoundingClientRect()
-    const flowRect = flow?.getBoundingClientRect()
-    // Codex places the rail in the content gutter: the tooltip begins exactly
-    // at the chat column's left edge, while the bars sit one rail-width left.
-    const railLeft = flowRect !== undefined && flowRect.width > 0
-      ? flowRect.left - 42
-      : hostRect.left + 12
+    // The rail belongs in the narrow gutter immediately right of the workspace
+    // sidebar, matching Codex's fixed conversation-edge outline.
+    const railLeft = hostRect.left + 8
     this.root.style.setProperty('--dsh-bookmark-left', `${Math.max(8, railLeft)}px`)
     this.root.style.top = `${hostRect.top + hostRect.height / 2}px`
     this.root.style.maxHeight = `${Math.max(160, Math.min(hostRect.height * .76, 720))}px`
     if (typeof ResizeObserver !== 'undefined' && this.hostResizeObserver === undefined) {
       this.hostResizeObserver = new ResizeObserver(() => this.updatePlacement())
       this.hostResizeObserver.observe(host)
-      if (flow !== undefined) this.hostResizeObserver.observe(flow)
     }
   }
 
@@ -419,7 +442,7 @@ export class ConversationNavigator {
     if (this.rail === undefined || this.disposed) return
     this.updatePlacement()
     const entries = this.snapshotEntries() ?? collectConversationEntries()
-    if (entries.length === this.entries.length && entries.every((entry, index) => entry.key === this.entries[index]?.key && entry.element === this.entries[index]?.element && entry.preview === this.entries[index]?.preview)) {
+    if (entries.length === this.entries.length && entries.every((entry, index) => entry.key === this.entries[index]?.key && entry.element === this.entries[index]?.element && entry.preview === this.entries[index]?.preview && entry.responsePreview === this.entries[index]?.responsePreview)) {
       this.updateActive()
       return
     }
@@ -438,10 +461,10 @@ export class ConversationNavigator {
       tooltip.setAttribute(ROOT_ATTRIBUTE, 'tooltip')
       const title = document.createElement('span')
       title.setAttribute(ROOT_ATTRIBUTE, 'tooltip-title')
-      title.textContent = `${index + 1} · ${roleLabel(entry.role)}`
+      title.textContent = entry.preview
       const text = document.createElement('span')
       text.setAttribute(ROOT_ATTRIBUTE, 'tooltip-text')
-      text.textContent = entry.preview
+      text.textContent = entry.responsePreview ?? '点击跳转到这条消息'
       tooltip.append(title, text)
       button.append(bar, tooltip)
       button.addEventListener('click', () => this.scrollTo(index))
@@ -459,16 +482,30 @@ export class ConversationNavigator {
   private snapshotEntries(): ConversationEntry[] | undefined {
     const snapshot = this.snapshot
     if (snapshot === undefined || snapshot.chat.order.length === 0) return undefined
-    return snapshot.chat.order.map((key) => {
+    const entries: ConversationEntry[] = []
+    for (let index = 0; index < snapshot.chat.order.length; index += 1) {
+      const key = snapshot.chat.order[index]
       const node = snapshot.chat.nodes.get(key)
-      const element = this.findAnchor(key)
-      return {
-        key,
-        element,
-        preview: node === undefined ? '消息' : previewFromSnapshotNode(node),
-        role: node === undefined ? 'unknown' : roleFromKind(node.kind),
+      if (node === undefined || (node.kind !== 'user' && node.kind !== 'steering')) continue
+      let responsePreview: string | undefined
+      for (let next = index + 1; next < snapshot.chat.order.length; next += 1) {
+        const following = snapshot.chat.nodes.get(snapshot.chat.order[next])
+        if (following === undefined) continue
+        if (following.kind === 'user' || following.kind === 'steering') break
+        if (following.kind === 'assistant-step') {
+          responsePreview = previewFromSnapshotNode(following)
+          break
+        }
       }
-    })
+      entries.push({
+        key,
+        element: this.findAnchor(key),
+        preview: previewFromSnapshotNode(node),
+        responsePreview,
+        role: 'user',
+      })
+    }
+    return entries.length === 0 ? undefined : entries
   }
 
   private findAnchor(key: string): HTMLElement | undefined {

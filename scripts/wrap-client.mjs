@@ -18,7 +18,7 @@ const wrapped = `window.__ModuleLoader__.load({
     var module = { exports: {} };
     var exports = module.exports;
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-${body.split('\n').map((line) => `    ${line}`).join('\n')}
+${body.split('\n').map((line) => `    ${line.replace(/^\t+/, (tabs) => '  '.repeat(tabs.length))}`).join('\n')}
 ${assignments}
     return module.exports;
   }
